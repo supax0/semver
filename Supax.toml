@@ -1,0 +1,14 @@
+[package]
+name = "semver"
+version = "0.1.2"
+description = "Semantic Versioning 2.0.0: parsing, comparison and text"
+license = "MIT"
+repository = "https://github.com/supax0/semver"
+
+[package.names]
+ar = "إصدار_دلالي"
+
+[dependencies]
+
+[lib]
+path = "src/semver.sn"
