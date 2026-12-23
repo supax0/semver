@@ -1,0 +1,110 @@
+// Parsing of semantic versions, against tests/test_version.rs of the semver
+// library at 1.0.26 (dtolnay/semver) and the Semantic Versioning 2.0.0 document
+// (semver/semver, tag v2.0.0, semver.md).
+import std.debug.assert;
+import std.debug.location;
+import std.process.panic;
+import semver;
+
+@@track_caller
+def accepted(text: string, major: uint, minor: uint, patch: uint, pre: string, build: string, _place: source_location): unit {
+    match parse_semver(&text) with
+    | result.err(_) -> { panic("a valid version was refused"); }
+    | result.ok(version) -> {
+        assert(version.الرئيسي == major);
+        assert(version.الثانوي == minor);
+        assert(version.التصحيح == patch);
+        assert(version.قبل_الإصدار == pre);
+        assert(version.البناء == build);
+        assert(semver_to_text(&version) == text);
+    };
+}
+
+// The text is refused, for this kind of error at this position.
+@@track_caller
+def refused(text: string, kind: string, at: uint, _place: source_location): unit {
+    match parse_semver(&text) with
+    | result.ok(_) -> { panic("an invalid version was accepted"); }
+    | result.err(error) -> {
+        match error with
+        | semver_error_kind.فارغ -> { assert(kind == "empty" && at == 0); }
+        | semver_error_kind.مكون_مفقود(p) -> { assert(kind == "missing" && p == at); }
+        | semver_error_kind.محرف_غير_صالح(p) -> { assert(kind == "character" && p == at); }
+        | semver_error_kind.صفر_بادئ(p) -> { assert(kind == "leading zero" && p == at); }
+        | semver_error_kind.مكون_فارغ(p) -> { assert(kind == "empty segment" && p == at); }
+        | semver_error_kind.فائض(_) -> { assert(kind == "overflow"); };
+    };
+}
+
+@@test
+def valid_versions(): unit {
+    accepted("1.2.3", 1, 2, 3, "", "");
+    accepted("1.2.3-alpha1", 1, 2, 3, "alpha1", "");
+    accepted("1.2.3+build5", 1, 2, 3, "", "build5");
+    accepted("1.2.3+5build", 1, 2, 3, "", "5build");
+    accepted("1.2.3-alpha1+build5", 1, 2, 3, "alpha1", "build5");
+    accepted("1.2.3-1.alpha1.9+build5.7.3aedf", 1, 2, 3, "1.alpha1.9", "build5.7.3aedf");
+    accepted("1.2.3-0a.alpha1.9+05build.7.3aedf", 1, 2, 3, "0a.alpha1.9", "05build.7.3aedf");
+    accepted("0.4.0-beta.1+0851523", 0, 4, 0, "beta.1", "0851523");
+    accepted("1.1.0-beta-10", 1, 1, 0, "beta-10", "");
+}
+
+@@test
+def versions_of_the_specification(): unit {
+    // Items 9 and 10 of the document.
+    accepted("1.0.0-alpha", 1, 0, 0, "alpha", "");
+    accepted("1.0.0-alpha.1", 1, 0, 0, "alpha.1", "");
+    accepted("1.0.0-0.3.7", 1, 0, 0, "0.3.7", "");
+    accepted("1.0.0-x.7.z.92", 1, 0, 0, "x.7.z.92", "");
+    accepted("1.0.0-alpha+001", 1, 0, 0, "alpha", "001");
+    accepted("1.0.0+20130313144700", 1, 0, 0, "", "20130313144700");
+    accepted("1.0.0-beta+exp.sha.5114f85", 1, 0, 0, "beta", "exp.sha.5114f85");
+}
+
+@@test
+def the_largest_number(): unit {
+    accepted("18446744073709551615.0.0", 18446744073709551615, 0, 0, "", "");
+    refused("18446744073709551616.0.0", "overflow", 0);
+    refused("111111111111111111111.0.0", "overflow", 0);
+}
+
+@@test
+def invalid_versions(): unit {
+    refused("", "empty", 0);
+    refused("  ", "missing", 0);
+    refused("1", "missing", 1);
+    refused("1.2", "missing", 3);
+    refused("1.2.", "missing", 4);
+    refused("a.b.c", "missing", 0);
+    refused("1.2.3 abc", "character", 5);
+    refused("1.2.3.4", "character", 5);
+    refused("8\t", "missing", 1);
+    refused("-1.2.3", "missing", 0);
+    refused("v1.2.3", "missing", 0);
+}
+
+@@test
+def empty_and_malformed_identifiers(): unit {
+    refused("1.2.3-", "empty segment", 6);
+    refused("1.2.3+", "empty segment", 6);
+    refused("1.2.3++", "character", 6);
+    refused("1.2.3-a..b", "empty segment", 8);
+    refused("1.2.3-a.", "empty segment", 8);
+    refused("1.2.3-a_b", "character", 7);
+    refused("1.2.3-ب", "character", 6);
+    refused("1.2.3-a+b+c", "character", 9);
+}
+
+@@test
+def leading_zeros(): unit {
+    // Refused in the numbers and in numeric pre-release identifiers, allowed
+    // in build metadata (items 2, 9 and 10).
+    refused("07", "leading zero", 0);
+    refused("07.0.0", "leading zero", 0);
+    refused("0.07.0", "leading zero", 2);
+    refused("0.0.07", "leading zero", 4);
+    refused("1.2.3-01", "leading zero", 6);
+    refused("1.2.3-a.01", "leading zero", 8);
+    accepted("0.0.0-0", 0, 0, 0, "0", "");
+    accepted("1.2.3+01", 1, 2, 3, "", "01");
+}

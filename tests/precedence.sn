@@ -1,0 +1,83 @@
+// Precedence of semantic versions: the order of item 11 of Semantic Versioning
+// 2.0.0 (semver/semver, tag v2.0.0), test_spec_order of tests/test_version.rs in
+// dtolnay/semver 1.0.26, and test/fixtures/comparisons.js of npm/node-semver
+// v7.6.3.
+import std.debug.assert;
+import std.debug.location;
+import std.process.panic;
+import std.text.from_bytes;
+import semver;
+
+@@track_caller
+def version_of(text: string, _place: source_location): semver {
+    match parse_semver(&text) with
+    | result.ok(version) -> { return version; }
+    | result.err(_) -> { panic("a valid version was refused"); };
+}
+
+// The left version comes before the right one.
+@@track_caller
+def precedes(left: string, right: string, _place: source_location): unit {
+    let a: semver = version_of(left);
+    let b: semver = version_of(right);
+    assert(compare_semver(&a, &b) == -1);
+    assert(compare_semver(&b, &a) == 1);
+    assert(compare_semver(&a, &a) == 0);
+    assert(!semver_precedence_equal(&a, &b));
+    assert(semver_precedence_equal(&b, &b));
+}
+
+@@test
+def the_order_of_the_specification(): unit {
+    precedes("1.0.0", "2.0.0");
+    precedes("2.0.0", "2.1.0");
+    precedes("2.1.0", "2.1.1");
+    let ordered: vector string = [
+        "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta",
+        "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0"
+    ];
+    // Every pair, not only neighbours.
+    for i in 0..length(ordered) {
+        for j in (i + 1)..length(ordered) { precedes(copy_text(&ordered[i as uint]), copy_text(&ordered[j as uint])); };
+    };
+}
+
+@@test
+def numbers_compare_by_value(): unit {
+    precedes("0.0.0", "0.0.1");
+    precedes("0.9.9", "1.0.0");
+    precedes("0.9.0", "0.10.0");
+    precedes("0.10.0", "0.99.0");
+    precedes("1.2.3", "2.0.0");
+    precedes("1.2.3-4", "1.2.3-5");
+    precedes("1.2.3-a.5", "1.2.3-a.10");
+    precedes("1.2.3-a.b.c.5.d.100", "1.2.3-a.b.c.10.d.5");
+    // Beyond 64 bits.
+    precedes("1.0.0-99999999999999999999", "1.0.0-100000000000000000000");
+}
+
+@@test
+def pre_release_identifiers(): unit {
+    precedes("0.0.0-foo", "0.0.0");
+    precedes("1.2.3-asdf", "1.2.3");
+    precedes("1.2.3-4", "1.2.3");
+    precedes("1.2.3-4-foo", "1.2.3");
+    precedes("1.2.3-5", "1.2.3-5-foo");
+    precedes("1.2.3-5-Foo", "1.2.3-5-foo");
+    precedes("1.2.3-a.5", "1.2.3-a.b");
+    precedes("1.2.3-a", "1.2.3-a.b");
+    precedes("1.2.3-r100", "1.2.3-r2");
+    precedes("1.2.3-R2", "1.2.3-r100");
+}
+
+@@test
+def build_metadata_has_no_precedence(): unit {
+    // Item 10 of the document.
+    let a: semver = version_of("1.0.0+20130313144700");
+    let b: semver = version_of("1.0.0+exp.sha.5114f85");
+    let c: semver = version_of("1.0.0");
+    assert(compare_semver(&a, &b) == 0);
+    assert(semver_precedence_equal(&a, &b));
+    assert(semver_precedence_equal(&a, &c));
+    precedes("2.7.2+asdf", "3.0.0");
+}
