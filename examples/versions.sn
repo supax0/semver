@@ -1,5 +1,5 @@
 // Semantic versions: parsing and precedence (a pre-release sorts first).
-import std.io.println;
+import std.io.stdio.println;
 import semver;
 
 def describe(left: string, right: string): unit {

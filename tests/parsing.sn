@@ -1,9 +1,8 @@
 // Parsing of semantic versions, against tests/test_version.rs of the semver
 // library at 1.0.26 (dtolnay/semver) and the Semantic Versioning 2.0.0 document
 // (semver/semver, tag v2.0.0, semver.md).
-import std.debug.assert;
-import std.debug.location;
-import std.process.panic;
+import std.panicking;
+import std.panic.location;
 import semver;
 
 @@track_caller
